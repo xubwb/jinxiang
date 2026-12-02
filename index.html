@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>金相试样制备 · 虚拟仿真平台</title>
+<style>
+  :root{
+    --bg:#0f1620; --panel:#1a2431; --panel2:#223042; --line:#2f3f52;
+    --text:#e8eef5; --sub:#9fb2c6; --accent:#3ea6ff; --ok:#2eb872; --bad:#e5635e;
+    --radius:14px; --sc:#565a61;
+  }
+  *{box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;}
+  body{
+    background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    display:flex; flex-direction:column; min-height:100vh;
+  }
+  header{padding:14px 16px 10px; border-bottom:1px solid var(--line);}
+  header h1{font-size:18px; font-weight:700;}
+  header p{font-size:12.5px; color:var(--sub); margin-top:4px; line-height:1.5;}
+
+  /* ===== 2.5D 场景区（纯 CSS，无 WebGL） ===== */
+  #stage-box{
+    position:relative; height:38vh; min-height:230px;
+    background:linear-gradient(180deg,#162433,#0f1620);
+    border-bottom:1px solid var(--line); overflow:hidden;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .scene{position:relative; width:220px; height:150px;}
+  .disc{
+    position:absolute; left:50%; top:56%; transform:translate(-50%,-50%);
+    width:200px; height:96px; border-radius:50%;
+    background:radial-gradient(ellipse at 50% 40%, #3d4f61 0%, #2a3846 55%, #1d2833 100%);
+    box-shadow:0 10px 22px rgba(0,0,0,.45), inset 0 2px 6px rgba(255,255,255,.08);
+  }
+  .disc::after{
+    content:""; position:absolute; left:50%; top:50%; width:70%; height:60%;
+    transform:translate(-50%,-50%); border-radius:50%;
+    background:radial-gradient(ellipse at 50% 35%, rgba(255,255,255,.10), rgba(255,255,255,0) 70%);
+    animation:sheen 5s ease-in-out infinite alternate;
+  }
+  @keyframes sheen{ from{opacity:.5; transform:translate(-50%,-50%) scale(.95);} to{opacity:1; transform:translate(-50%,-50%) scale(1.05);} }
+  .washer{
+    position:absolute; left:50%; top:46%; transform:translate(-50%,-50%);
+    width:120px; height:58px; border-radius:50%;
+    border:5px solid #d8c79a; background:transparent; display:none;
+    box-shadow:inset 0 1px 3px rgba(0,0,0,.3);
+  }
+  .washer.show{display:block;}
+  .sample{
+    position:absolute; left:50%; top:38%; transform:translate(-50%,-50%);
+    width:78px; height:60px; border-radius:10px;
+    background:var(--sc);
+    box-shadow:0 8px 14px rgba(0,0,0,.4), inset 0 -6px 10px rgba(0,0,0,.25), inset 0 2px 3px rgba(255,255,255,.15);
+    transition:background .45s ease, box-shadow .45s ease, filter .45s ease;
+  }
+  .sample.polish{box-shadow:0 8px 14px rgba(0,0,0,.35), inset 0 -4px 8px rgba(0,0,0,.12), inset 0 2px 6px rgba(255,255,255,.55);}
+  .sample.etch{filter:brightness(.82) saturate(.9);}
+
+  /* ===== 错误操作瑕疵层（2.5D 后果展示） ===== */
+  .fx-layer{position:absolute; inset:0; border-radius:8px; opacity:0; overflow:hidden; transition:opacity .4s ease;}
+  .sample.fx-on .fx-layer{opacity:1;}
+  .sample.fx-scratch .fx-layer{background:repeating-linear-gradient(45deg, transparent 0 5px, rgba(0,0,0,.30) 5px 6px);}
+  .sample.fx-deep .fx-layer{background:repeating-linear-gradient(45deg, transparent 0 7px, rgba(0,0,0,.48) 7px 9px);}
+  .sample.fx-oxidize .fx-layer{background:radial-gradient(circle at 30% 30%, rgba(150,90,40,.55), transparent 60%), radial-gradient(circle at 72% 72%, rgba(70,90,140,.5), transparent 55%);}
+  .sample.fx-pit .fx-layer{background:radial-gradient(circle at 35% 40%, rgba(0,0,0,.55) 3px, transparent 4px), radial-gradient(circle at 66% 56%, rgba(0,0,0,.55) 3px, transparent 4px), radial-gradient(circle at 55% 28%, rgba(0,0,0,.4) 2px, transparent 3px);}
+  .sample.fx-overetch .fx-layer{background:rgba(18,22,28,.58);}
+  .sample.fx-stain .fx-layer{background:radial-gradient(circle at 40% 62%, rgba(120,100,60,.5), transparent 55%), radial-gradient(circle at 72% 30%, rgba(60,50,30,.42), transparent 50%);}
+  .sample.fx-blotch .fx-layer{background:radial-gradient(circle at 30% 50%, rgba(255,255,255,.13), transparent 40%), radial-gradient(circle at 72% 40%, rgba(0,0,0,.28), transparent 45%);}
+  .sample.fx-chamfer .fx-layer{background:linear-gradient(135deg, transparent 0 20%, rgba(12,18,26,.92) 22% 31%, transparent 33%), linear-gradient(315deg, transparent 0 70%, rgba(12,18,26,.7) 72% 80%, transparent 82%);}
+  .washer.tilt{transform:translate(-50%,-50%) rotate(-13deg);}
+  #stage-tag{
+    position:absolute; left:12px; bottom:10px; background:rgba(0,0,0,.45);
+    padding:6px 10px; border-radius:10px; font-size:12px; color:var(--sub);
+  }
+  #stage-tag b{color:var(--text);}
+  .lbl{position:absolute; font-size:11px; color:var(--sub); background:rgba(0,0,0,.4); padding:3px 8px; border-radius:8px; white-space:nowrap;}
+  .lbl-sample{left:50%; top:8%; transform:translateX(-50%);}
+  .lbl-disc{left:50%; top:84%; transform:translateX(-50%);}
+
+  #steps{display:flex; gap:8px; overflow-x:auto; padding:10px 14px; border-bottom:1px solid var(--line); scrollbar-width:none;}
+  #steps::-webkit-scrollbar{display:none;}
+  .step{flex:0 0 auto; font-size:12.5px; padding:7px 12px; border-radius:20px; background:var(--panel); color:var(--sub); border:1px solid var(--line);}
+  .step.active{background:var(--accent); color:#06121d; border-color:var(--accent); font-weight:600;}
+  .step.done{color:var(--ok); border-color:var(--ok);}
+
+  main{flex:1; padding:14px 16px 24px; max-width:640px; width:100%; margin:0 auto;}
+  .intro{font-size:14px; line-height:1.65; margin-bottom:12px;}
+  .surface{font-size:12.5px; color:var(--sub); background:var(--panel); border:1px dashed var(--line); border-radius:10px; padding:9px 11px; margin-bottom:14px;}
+  .surface b{color:var(--accent);}
+
+  #feedback{display:none; border-radius:var(--radius); padding:11px 13px; font-size:13.5px; line-height:1.6; margin-bottom:14px;}
+  #feedback.ok{display:block; background:rgba(46,184,114,.12); border:1px solid var(--ok); color:#bff0d8;}
+  #feedback.bad{display:block; background:rgba(229,99,94,.12); border:1px solid var(--bad); color:#f6c6c4;}
+
+  .options{display:flex; flex-direction:column; gap:10px;}
+  .opt{
+    text-align:left; font-size:14px; line-height:1.55; color:var(--text);
+    background:var(--panel2); border:1px solid var(--line); border-radius:var(--radius);
+    padding:13px 14px; cursor:pointer; min-height:44px;
+  }
+  .opt:disabled{cursor:default; opacity:.85;}
+  .opt.pick-ok{border-color:var(--ok); background:rgba(46,184,114,.15);}
+  .opt.pick-bad{border-color:var(--bad); background:rgba(229,99,94,.15);}
+
+  .next-row{margin-top:16px; display:flex; justify-content:flex-end;}
+  .btn{font-size:14px; font-weight:600; padding:11px 18px; border-radius:12px; border:none; background:var(--accent); color:#06121d; cursor:pointer;}
+  .btn.ghost{background:var(--panel); color:var(--text); border:1px solid var(--line);}
+
+  #result-view{display:none; flex:1; padding:24px 16px; max-width:640px; width:100%; margin:0 auto;}
+  #result-view h2{font-size:20px; margin-bottom:8px;}
+  .score{font-size:34px; font-weight:700; color:var(--accent); margin:10px 0;}
+  .review{margin-top:16px; display:flex; flex-direction:column; gap:10px;}
+  .review-item{background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 13px; font-size:13px; line-height:1.6;}
+  .review-item .t{font-weight:600; margin-bottom:3px;}
+  .review-item .t.good{color:var(--ok);}
+  .review-item .t.miss{color:var(--bad);}
+
+  /* 隐藏平台运行时注入的评论/标识浮层（右下角“豆包 AI 生成”标识及登录入口） */
+  #miaoda-html-comment,
+  [data-miaoda-overlay]{display:none !important;}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>金相试样制备 · 虚拟仿真平台</h1>
+  <p>按 取样 → 镶嵌 → 磨制 → 抛光 → 浸蚀 → 显微观察 流程操作，判断每步做法是否规范。</p>
+</header>
+
+<div id="stage-box">
+  <div class="scene">
+    <div class="disc"></div>
+    <div class="washer" id="washer"></div>
+    <div class="sample" id="sample"><div class="fx-layer"></div></div>
+    <span class="lbl lbl-sample">金相试样</span>
+    <span class="lbl lbl-disc">磨抛盘</span>
+  </div>
+  <div id="stage-tag">当前状态：<b id="surface-text">毛坯试样</b></div>
+</div>
+
+<nav id="steps"></nav>
+
+<main id="play-view">
+  <p class="intro" id="intro"></p>
+  <div class="surface" id="surface-desc"></div>
+  <div id="feedback"></div>
+  <div class="options" id="options"></div>
+  <div class="next-row"><button class="btn" id="next-btn" style="display:none;">下一步</button></div>
+</main>
+
+<section id="result-view">
+  <h2>操作完成</h2>
+  <div class="score" id="score-text"></div>
+  <p style="color:var(--sub);font-size:13px;" id="score-comment"></p>
+  <div class="review" id="review"></div>
+  <div class="next-row">
+    <button class="btn ghost" id="retry-btn" style="margin-right:10px;">重新开始</button>
+    <button class="btn" id="back-btn">返回步骤</button>
+  </div>
+</section>
+
+<script>
+/* ============ 工艺数据（对照金相制样规范） ============ */
+var STAGES = [
+  {
+    name:'取样',
+    intro:'在待分析零件上截取具有代表性的部位。试样尺寸一般约 Φ12~15mm，切割过程中要避免温升过高而改变金属内部组织。',
+    surface:'毛坯切面，可见明显刀痕与轻微氧化。',
+    color:'#565a61', wash:false, polish:false, etch:false,
+    options:[
+      {text:'在有代表性部位截取，切割时加水冷却，避免试样过热', correct:true, reason:'正确。代表性部位配合水冷，可防止温升引起组织变化。'},
+      {text:'高速干切，让试样发热也没关系', correct:false, fail:'oxidize', consequence:'端面过热氧化、出现回火色，内部组织已被改变。', reason:'错误。过热会改变试样内部组织，导致观察结果失真。'},
+      {text:'随便取一块边角料即可，位置无所谓', correct:false, fail:'blotch', consequence:'取样部位不具代表性，无法反映目标组织或缺陷。', reason:'错误。取样部位必须能代表所研究的组织或缺陷。'},
+      {text:'切割用力过猛，切口崩出缺口和微裂纹', correct:false, fail:'chamfer', consequence:'切口崩边、产生微裂纹，后续磨面容易破损脱落。', reason:'错误。截取应平稳均匀，避免造成切口变形和裂纹。'}
+    ]
+  },
+  {
+    name:'镶嵌',
+    intro:'对于尺寸细小、形状不规则（丝、片、带、管）或需观察表层组织的试样，需用塑料镶嵌、低熔点合金或夹具夹持，便于后续握持磨制。',
+    surface:'试样被镶嵌料包裹成便于握持的圆柱块。',
+    color:'#8b9099', wash:true, polish:false, etch:false,
+    options:[
+      {text:'细小/不规则试样用塑料镶嵌夹持，保护边缘并方便握持', correct:true, reason:'正确。镶嵌可固定薄小试样、保留边缘，便于磨抛。'},
+      {text:'试样太细也直接拿手捏着磨，不用镶嵌', correct:false, fail:'chamfer', consequence:'细薄试样边缘倒角崩损，磨抛时容易滑移不稳。', reason:'错误。细薄试样难以握持，边缘容易倒角破损。'},
+      {text:'为方便观察，把需要保留的表层倒角磨掉', correct:false, fail:'pit', consequence:'目标表层被去除，边缘缺损，无法再观察表层组织。', reason:'错误。观察表层组织的试样不能随意倒角，以免磨掉目标层。'},
+      {text:'镶嵌料没填满、试样在模子里松动', correct:false, fail:'loose', consequence:'磨抛时试样歪斜、夹持不稳，磨面难以磨平。', reason:'错误。镶嵌应填满压实，保证试样牢固居中。'}
+    ]
+  },
+  {
+    name:'磨制',
+    intro:'磨制分粗磨与细磨。粗磨在砂轮或锉刀上进行并水冷降温；细磨用砂纸由粗到细依次打磨，每换一级先清洗试样，并将磨制方向调转 90°。',
+    surface:'粗深磨痕已被逐级砂纸磨去，表面趋于平整。',
+    color:'#c2c8d0', wash:true, polish:false, etch:false,
+    options:[
+      {text:'砂纸由粗到细依次打磨，换级前清洗试样、方向转 90°', correct:true, reason:'正确。逐级细化可去除上一道磨痕，转向 90° 便于判断旧痕是否磨净。'},
+      {text:'跳级直接用最细砂纸，省时省力', correct:false, fail:'deep', consequence:'粗深磨痕残留，表面被粗砂划出较深沟壑。', reason:'错误。粗砂粒会划伤表面，跳级无法去除深磨痕。'},
+      {text:'粗磨时不冷却，一直干磨', correct:false, fail:'oxidize', consequence:'表面过热氧化，可能引起局部组织相变。', reason:'错误。干磨温升过高会引起组织变化，粗磨应及时水冷。'},
+      {text:'换砂纸前不清洗，把粗砂粒带到细砂上', correct:false, fail:'scratch', consequence:'细砂面上被带入粗砂粒，产生新的交错划痕。', reason:'错误。换级前必须清洗试样和手，避免粗砂污染细砂面。'},
+      {text:'旧痕没磨净就换级，打磨方向也不转 90°', correct:false, fail:'scratch', consequence:'磨痕交错残留，难以判断旧痕是否磨净。', reason:'错误。转向 90° 便于观察上一道磨痕是否完全去除。'}
+    ]
+  },
+  {
+    name:'抛光',
+    intro:'抛光在抛光布上进行，配合抛光剂（如氧化铝、氧化镁悬浮液）将表面抛至镜面，去除残留细磨痕，且不应产生新的变形层。',
+    surface:'表面呈镜面，无肉眼可见磨痕与划痕。',
+    color:'#f4f7fa', wash:true, polish:true, etch:false,
+    options:[
+      {text:'在抛光布上加适量抛光剂，轻压匀速抛至镜面无磨痕', correct:true, reason:'正确。适度压力与抛光剂可获得平整光亮的镜面。'},
+      {text:'用力重压、长时间干抛，把表面抛亮即可', correct:false, fail:'scratch', consequence:'表面产生变形/紊乱层，划痕增多，组织显示失真。', reason:'错误。压力过大或时间过长会产生变形层、划痕甚至脱落夹杂物。'},
+      {text:'抛光后不检查划痕，直接进入浸蚀', correct:false, fail:'scratch', consequence:'残留划痕在镜下干扰观察，组织难以辨认。', reason:'错误。需确认镜面无磨痕，否则浸蚀后组织难以辨认。'},
+      {text:'抛光压力过大、时间过长，把软相和夹杂物抛落', correct:false, fail:'pit', consequence:'夹杂物、石墨被抛落，表面留下凹坑和脱落痕迹。', reason:'错误。抛光应轻压短时，避免抛落第二相和夹杂物。'}
+    ]
+  },
+  {
+    name:'浸蚀',
+    intro:'抛光镜面在显微镜下只能看到光亮表面，需用浸蚀剂显示组织。钢铁常用 2%~4% 硝酸酒精溶液；浸蚀后先水洗，再酒精冲洗、滤纸吸干并吹干。',
+    surface:'组织被浸蚀显现，晶界与相呈现明暗差异。',
+    color:'#43505e', wash:true, polish:false, etch:true,
+    options:[
+      {text:'选用对应浸蚀剂（钢铁用硝酸酒精），浸蚀后水洗—酒精—吹干', correct:true, reason:'正确。规范浸蚀与清洗可清晰显示组织并防止水迹污染。'},
+      {text:'浸蚀越深越好，时间越长颜色越深', correct:false, fail:'overetch', consequence:'过腐蚀，表面发乌发黑，组织细节被模糊掉。', reason:'错误。浸蚀过深会使组织过腐蚀、细节模糊；高倍观察宜浅浸。'},
+      {text:'浸蚀后只擦干，不用水和酒精冲洗', correct:false, fail:'stain', consequence:'残留浸蚀剂继续腐蚀表面，留下污迹和水迹。', reason:'错误。残留浸蚀剂会继续腐蚀表面并留下污迹。'},
+      {text:'不区分材料，随便挑一种浸蚀剂使用', correct:false, fail:'blotch', consequence:'组织发花、显示不清，相界和晶粒难以分辨。', reason:'错误。不同材料、不同组织须选用对应浸蚀剂。'}
+    ]
+  },
+  {
+    name:'显微观察',
+    intro:'将制备好的试样放在金相显微镜下，选择合适放大倍数调焦观察，识别晶粒、相、夹杂物与缺陷，必要时拍照记录。',
+    surface:'镜下视图：晶界与各相明暗分明，可进行组织识别。',
+    color:'#43505e', wash:true, polish:false, etch:true,
+    options:[
+      {text:'装样后先低倍找位置，再换高倍调焦观察并记录组织', correct:true, reason:'正确。由低倍到高倍逐步定位、调焦，符合显微镜规范操作。'},
+      {text:'上来直接用最高倍，找不到再乱调粗调旋钮', correct:false, fail:'chamfer', consequence:'容易撞碎物镜或压损试样，且难以找到像。', reason:'错误。直接高倍难以找像，粗调过猛还可能压碎镜头与试样。'},
+      {text:'没调准焦就开始看组织', correct:false, fail:'blotch', consequence:'视野模糊，组织形态和相界无法辨认。', reason:'错误。应先调焦至清晰，再进行组织观察与评级。'},
+      {text:'镜下看到什么都不用记录，看完即可', correct:false, fail:'stain', consequence:'事后无法复现观察条件，也不能做对比分析。', reason:'错误。应记录放大倍数、浸蚀条件与组织特征，便于分析对比。'}
+    ]
+  }
+];
+
+/* ============ 状态 ============ */
+var cur = 0, score = 0, answered = false;
+var records = [];
+
+/* ============ DOM ============ */
+var stepsNav = document.getElementById('steps');
+var introEl = document.getElementById('intro');
+var optionsEl = document.getElementById('options');
+var feedbackEl = document.getElementById('feedback');
+var nextBtn = document.getElementById('next-btn');
+var sampleEl = document.getElementById('sample');
+var washerEl = document.getElementById('washer');
+
+function renderSteps(){
+  stepsNav.innerHTML = '';
+  STAGES.forEach(function(s, i){
+    var el = document.createElement('div');
+    el.className = 'step' + (i === cur ? ' active' : '') + (records[i] ? ' done' : '');
+    el.textContent = s.name;
+    stepsNav.appendChild(el);
+  });
+}
+
+function applyStage(st){
+  sampleEl.className = 'sample' + (st.polish ? ' polish' : '') + (st.etch ? ' etch' : '');
+  sampleEl.style.setProperty('--sc', st.color);
+  washerEl.classList.toggle('show', !!st.wash);
+  washerEl.classList.remove('tilt');
+  document.getElementById('surface-text').textContent = st.name;
+  document.getElementById('surface-desc').innerHTML = '<b>表面状态：</b>' + st.surface;
+}
+
+function renderStage(){
+  answered = false;
+  var st = STAGES[cur];
+  introEl.textContent = st.intro;
+  feedbackEl.className = '';
+  feedbackEl.style.display = 'none';
+  nextBtn.style.display = 'none';
+  applyStage(st);
+  renderSteps();
+
+  optionsEl.innerHTML = '';
+  st.options.forEach(function(opt){
+    var btn = document.createElement('button');
+    btn.className = 'opt';
+    btn.textContent = opt.text;
+    btn.onclick = function(){ choose(btn, opt); };
+    optionsEl.appendChild(btn);
+  });
+}
+
+function choose(btn, opt){
+  if (answered) return;
+  answered = true;
+  var st = STAGES[cur];
+  var buttons = Array.prototype.slice.call(optionsEl.children);
+  buttons.forEach(function(b){ b.disabled = true; });
+
+  if (opt.correct){
+    score++; records[cur] = true;
+    btn.classList.add('pick-ok');
+    feedbackEl.className = 'ok';
+    feedbackEl.textContent = '✓ ' + opt.reason;
+  } else {
+    records[cur] = false;
+    btn.classList.add('pick-bad');
+    buttons.forEach(function(b, i){ if (st.options[i].correct) b.classList.add('pick-ok'); });
+    if (opt.fail){
+      sampleEl.classList.add('fx-on', 'fx-' + opt.fail);
+      if (opt.fail === 'loose') washerEl.classList.add('tilt');
+      document.getElementById('surface-text').textContent = '⚠ ' + opt.consequence;
+    }
+    feedbackEl.className = 'bad';
+    feedbackEl.innerHTML = '✗ ' + opt.reason + '<br><span style="color:#f6c6c4;">后果：' + opt.consequence + '</span>';
+  }
+  feedbackEl.style.display = 'block';
+  nextBtn.textContent = cur === STAGES.length - 1 ? '查看结果' : '下一步';
+  nextBtn.style.display = 'inline-block';
+  renderSteps();
+}
+
+nextBtn.onclick = function(){
+  if (cur < STAGES.length - 1){ cur++; renderStage(); }
+  else { showResult(); }
+};
+
+function showResult(){
+  document.getElementById('play-view').style.display = 'none';
+  var rv = document.getElementById('result-view');
+  rv.style.display = 'block';
+  var total = STAGES.length;
+  document.getElementById('score-text').textContent = score + ' / ' + total + ' 分';
+  document.getElementById('score-comment').textContent =
+    score === total ? '全部步骤规范，制样流程掌握扎实。' : '部分步骤存在不规范操作，可对照下方复盘重新练习。';
+
+  var review = document.getElementById('review');
+  review.innerHTML = '';
+  STAGES.forEach(function(s, i){
+    var item = document.createElement('div');
+    item.className = 'review-item';
+    var ok = records[i];
+    item.innerHTML = '<div class="t ' + (ok ? 'good' : 'miss') + '">' + (ok ? '✓ ' : '✗ ') + s.name + '</div>' +
+      '<div style="color:var(--sub);">' + s.intro + '</div>';
+    review.appendChild(item);
+  });
+}
+
+document.getElementById('retry-btn').onclick = function(){
+  cur = 0; score = 0; records.length = 0;
+  document.getElementById('result-view').style.display = 'none';
+  document.getElementById('play-view').style.display = 'block';
+  renderStage();
+};
+document.getElementById('back-btn').onclick = function(){
+  document.getElementById('result-view').style.display = 'none';
+  document.getElementById('play-view').style.display = 'block';
+  renderStage();
+};
+
+renderStage();
+
+/* 兜底：平台脚本运行时再注入评论/标识浮层时，持续隐藏 */
+(function hideInjected(){
+  var targets = '#miaoda-html-comment,[data-miaoda-overlay]';
+  function apply(){
+    document.querySelectorAll(targets).forEach(function(n){ n.style.display = 'none'; });
+  }
+  apply();
+  new MutationObserver(apply).observe(document.documentElement, {childList:true, subtree:true});
+})();
+</script>
+</body>
+</html>
